@@ -30,6 +30,8 @@ langchain-core>=0.2.0
 
 # --- 工具 ---
 psutil>=5.9.0
+pypdf>=6.21.4
+python-docx>=1.2.0
 
 # --- 测试 ---
 pytest>=7.4.0

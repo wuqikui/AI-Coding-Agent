@@ -18,6 +18,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from app.agent.graph import run_pipeline, stream_pipeline
+from app.agent.context import compose_query
 from app.agent.workspace import get_workspace
 from app.auth.models import User
 from app.core.exceptions import AppError, NotFoundError
@@ -50,14 +51,8 @@ class GenerateRequest(BaseModel):
 
 
 def _extract_query(messages: List[AgentMessage]) -> str:
-    """从 messages 中提取用户需求（拼接所有 user 消息）。"""
-    parts = [m.content for m in messages if m.role == "user" and m.content]
-    if not parts:
-        # 兜底：取最后一条任意角色消息
-        if messages:
-            return messages[-1].content or ""
-        return ""
-    return "\n".join(parts).strip()
+    """生成只接受用户需求，避免把助手回复或系统消息误当成开发指令。"""
+    return compose_query(m.content for m in messages if m.role == "user")
 
 
 def _ensure_project_id(req: GenerateRequest, user: User, query: str) -> str:

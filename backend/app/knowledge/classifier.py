@@ -1,6 +1,7 @@
 """自动分类器 - 按 文件名 + 内容 关键词把文档路由到四个通道。
 
 规则优先级（先匹配先返回）：
+0. YAML / JSON 中的 OpenAPI、Swagger 契约优先于通用构建配置
 1. 文件名扩展名 / 关键词命中 buildops
 2. 文件名扩展名 / 关键词命中 code
 3. 文件名扩展名 / 关键词命中 dataapi
@@ -14,6 +15,7 @@
 """
 from __future__ import annotations
 
+import re
 from typing import Dict, List
 
 # 文件名特征（小写匹配）
@@ -28,6 +30,12 @@ _CODE_EXT = (".py", ".cpp", ".h", ".c", ".ts", ".tsx", ".js", ".cc", ".hpp", ".h
 
 _DATAAPI_FILE_PATTERNS = ("openapi", "swagger")
 _DATAAPI_EXT = (".sql", ".graphql", ".proto")
+
+# 只认顶层版本声明，避免把部署文件中的 swagger 镜像名或环境变量误判为接口文档。
+_SPEC_VERSION = re.compile(
+    r"""^(?:\{\s*)?["']?(?:openapi|swagger)["']?\s*:\s*["']?[23]\.\d+""",
+    re.MULTILINE | re.IGNORECASE,
+)
 
 # 内容关键词
 _BUSINESS_KEYWORDS = ("SOP", "流程", "规范", "业务", "用户故事")
@@ -46,8 +54,14 @@ class DocumentClassifier:
 
     def classify(self, content: str, filename: str = "") -> str:
         """对单条文档分类，返回 channel 名。"""
-        fname = self._filename_key(filename)
+        fname = self._filename_key(filename).replace("\\", "/").rsplit("/", 1)[-1]
         text = content or ""
+
+        # 仅检查文件头，保留源码和普通部署配置的原有分类路径。
+        if fname.endswith((".yaml", ".yml", ".json")):
+            stem = fname.rsplit(".", 1)[0]
+            if stem in _DATAAPI_FILE_PATTERNS or _SPEC_VERSION.search(text[:4096].lstrip("\ufeff")):
+                return "dataapi"
 
         # ---- 规则 1: buildops（文件名特征） ----
         if any(p in fname for p in _BUILDOPS_FILE_PATTERNS):

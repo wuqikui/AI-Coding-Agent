@@ -114,6 +114,13 @@ class GatewayRouter:
         if self._configuration_error:
             raise AppError(self._configuration_error, status_code=503)
 
+    async def transcribe(self, kind: str, data: bytes) -> str:
+        """转写与对话共享并发额度，禁止另行回退到公共语音服务。"""
+        if not isinstance(self._adapter, OpenAICompatibleAdapter):
+            raise AppError("请在连接设置中选择支持语音转写的兼容服务", status_code=400)
+        async with self._limiter:
+            return await self._adapter.transcribe(kind, data, get_settings().TRANSCRIPTION_MODEL)
+
     async def chat(
         self,
         user_id: str,

@@ -2,6 +2,14 @@
 
 [简体中文](README.md) · English
 
+### Context, memory and attachments
+
+Project generation keeps the latest request first. Earlier user requests share a 6,000-character budget, including the initial project brief and recent changes. Long historical turns retain their beginning and end. Restate any critical details omitted from the middle. Read-only chat keeps both sides of the conversation.
+
+Knowledge ingestion recognizes OpenAPI and Swagger contracts before generic YAML configuration. Repair history groups repeated signatures into batches of up to 500 per SQLite query. Neither change requires a database migration.
+
+Import PDF text or DOCX paragraphs and tables into an editable draft. Screenshots and six sampled video frames require a vision model. Microphone recordings and audio files require a compatible transcription endpoint. Playback uses a local browser voice. See the [Chinese setup and limits](README.md).
+
 AI Coding Agent is a web workspace for generating projects from natural-language requests, inspecting the generated files, and following build and repair results. Demo, cloud, and private-network connections use the same pipeline.
 
 | Mode | When to use it | What it needs |

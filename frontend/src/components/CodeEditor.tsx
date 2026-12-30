@@ -70,6 +70,7 @@ export default function CodeEditor({ projectId, filePath, revision }: Props) {
   const [error, setError] = useState('')
   const { token: themeToken } = theme.useToken()
 
+  // 路径或工程版本变化后重新拉取文件，清理时取消旧请求，避免快速切换时显示错误内容。
   useEffect(() => {
     if (!projectId || !filePath) {
       setContent('')
@@ -96,6 +97,7 @@ export default function CodeEditor({ projectId, filePath, revision }: Props) {
     return () => request.abort()
   }, [projectId, filePath, revision])
 
+  // 仅在服务端确认写入后更新已保存快照，失败时保留编辑器中的修改。
   const save = async () => {
     setSaving(true)
     try {

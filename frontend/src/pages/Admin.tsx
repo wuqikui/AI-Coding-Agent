@@ -75,6 +75,7 @@ export default function Admin() {
     Promise.all([loadUsers(), loadAudit(), loadStats()])
   }, [])
 
+  // 管理操作后重新读取服务端状态，避免直接把用户提交的表单当作已生效的配置。
   const onRefresh = async () => {
     setLoading(true)
     await Promise.all([loadUsers(), loadAudit(), loadStats()])

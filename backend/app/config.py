@@ -25,6 +25,9 @@ class Settings(BaseSettings):
     CLOUD_MODEL_API_KEY: SecretStr = SecretStr("")
     CLOUD_MODEL_ALLOWED_HOSTS: str = ""
     MODEL_NAME: str = "qwen2.5-coder-32b-instruct"
+    # 视觉模型留空时沿用主模型，转写接口通常需要独立的模型名。
+    VISION_MODEL: str = ""
+    TRANSCRIPTION_MODEL: str = "whisper-1"
     MODEL_PATH: str = "/models/qwen2.5-coder-32b"
     QUANTIZATION: str = "q4"  # awq | gptq | fp8 | q4 | q5 | q8
     TENSOR_PARALLEL_SIZE: int = 1

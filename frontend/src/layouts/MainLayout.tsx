@@ -25,6 +25,7 @@ export default function MainLayout() {
   const location = useLocation()
   const { token: themeToken } = theme.useToken()
 
+  // 刷新后会话可能只有本地令牌，布局层负责恢复用户身份，供导航和页面权限判断使用。
   useEffect(() => {
     if (token && !user) fetchMe()
   }, [token, user, fetchMe])

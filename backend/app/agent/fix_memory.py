@@ -121,6 +121,10 @@ class FixMemory:
             ).fetchone()
         if row is None:
             return None
+        return self._describe(row)
+
+    def _describe(self, row: sqlite3.Row) -> Dict[str, Any]:
+        """单条和批量查询共用判定逻辑，历史上成功过的规则仍允许再试。"""
         applied = int(row["applied_count"] or 0)
         success = int(row["success_count"] or 0)
         known_bad = applied >= self.KNOWN_BAD_MIN_FAILURES and success == 0
@@ -134,10 +138,20 @@ class FixMemory:
     def known_bad_sigs(self, sigs: list) -> Dict[str, Dict[str, Any]]:
         """批量过滤出 known_bad 的签名（供 AutoFixer 跳过）。"""
         out: Dict[str, Dict[str, Any]] = {}
-        for sig in sigs:
-            rec = self.lookup(sig)
-            if rec and rec["known_bad"]:
-                out[sig] = rec
+        # 编译器常对多行重复报告同一错误。分批绑定参数，兼容变量上限较低的 SQLite。
+        keys = list(dict.fromkeys(sigs))
+        for start in range(0, len(keys), 500):
+            batch = keys[start:start + 500]
+            placeholders = ",".join("?" for _ in batch)
+            with self._lock:
+                rows = self._conn.execute(
+                    "SELECT sig, applied_count, success_count, fix_desc FROM fix_history "
+                    f"WHERE sig IN ({placeholders})", batch,
+                ).fetchall()
+            for row in rows:
+                rec = self._describe(row)
+                if rec["known_bad"]:
+                    out[row["sig"]] = rec
         return out
 
     def stats(self) -> Dict[str, Any]:

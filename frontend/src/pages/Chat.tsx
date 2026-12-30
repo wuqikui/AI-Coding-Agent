@@ -24,6 +24,7 @@ import { useAuthStore } from '../store/auth'
 import FileTree from '../components/FileTree'
 import Terminal from '../components/Terminal'
 import TaskBoard from '../components/TaskBoard'
+import { MediaTools, ReadAloud } from '../components/MediaTools'
 import api from '../api/client'
 import type { ConnectionMode } from '../api/client'
 
@@ -203,6 +204,7 @@ export default function Chat() {
                     }}
                   >
                     <div style={{ whiteSpace: 'pre-wrap' }}>{m.content}</div>
+                    {m.role === 'assistant' && m.content && !isStreaming && <ReadAloud text={m.content} />}
                     {m.meta?.fix_rounds !== undefined && (
                       <div style={{ marginTop: 8 }}>
                         <Tag color="orange">修复 {m.meta.fix_rounds} 轮</Tag>
@@ -223,11 +225,19 @@ export default function Chat() {
               background: themeToken.colorBgContainer,
             }}
           >
+            {connection && <MediaTools mode={connection.mode} disabled={isStreaming || !user}
+              append={text => setInput(prev => [prev, text].filter(Boolean).join('\n'))} />}
             <Space.Compact style={{ width: '100%' }}>
-              <Input
+              <Input.TextArea
+                autoSize={{ minRows: 1, maxRows: 7 }}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                onPressEnter={onSend}
+                onPressEnter={event => {
+                  if (!event.shiftKey && !event.nativeEvent.isComposing) {
+                    event.preventDefault()
+                    onSend()
+                  }
+                }}
                 placeholder={canShell ? '描述要生成或修改的项目' : '输入问题'}
                 disabled={isStreaming || !user || !connection?.configured}
                 size="large"

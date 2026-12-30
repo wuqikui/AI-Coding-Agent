@@ -28,6 +28,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   sendMessage: async (content, generate, connectionMode) => {
     const { messages, projectId, isStreaming } = get()
     if (isStreaming) return
+    // 用请求对象区分先后两轮生成。即使取消后旧连接仍有数据到达，也不能覆盖新回复。
     const request = new AbortController()
     abortController = request
     const conversation: ChatMessage[] = [...messages, { role: 'user', content }]
@@ -36,7 +37,11 @@ export const useChatStore = create<ChatState>((set, get) => ({
     set({ messages: [...conversation, { role: 'assistant', content: '' }], isStreaming: true })
 
     try {
-      const input = conversation.map(({ role, content }) => ({ role, content }))
+      // 工程生成只使用用户需求，省去回传整段构建日志。普通问答仍保留双方消息。
+      const input = conversation
+        .filter(item => !generate || item.role === 'user')
+        .map(({ role, content }) => ({ role, content }))
+      // 只读用户走普通问答接口，开发者通过事件流接收节点输出和工程更新。
       if (!generate) {
         const response = await api.post<unknown, { choices: { message: { content: string } }[] }>(
           '/gateway/chat', { messages: input, connection_mode: connectionMode }, { signal: request.signal },
@@ -49,6 +54,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       for await (const chunk of streamChat(input, { projectId, connectionMode, signal: request.signal })) {
         if (abortController !== request) return
         if (chunk.content) assistantContent += (assistantContent ? '\n\n' : '') + chunk.content
+        // 后续节点只提供部分元数据，合并时保留先前的文件清单和构建日志。
         if (chunk.meta) assistantMeta = { ...assistantMeta, ...chunk.meta }
         set((s) => ({
           messages: [...conversation, { role: 'assistant', content: assistantContent, meta: assistantMeta }],

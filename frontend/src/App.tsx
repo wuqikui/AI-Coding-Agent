@@ -5,6 +5,7 @@ import Admin from './pages/Admin'
 import MainLayout from './layouts/MainLayout'
 import { useAuthStore } from './store/auth'
 
+// 路由守卫处理未登录跳转和角色导航。刷新时用户资料可能尚未加载，接口仍由后端独立鉴权。
 function ProtectedRoute({ children, roles }: { children: React.ReactNode; roles?: string[] }) {
   const { user, token } = useAuthStore()
   if (!token) return <Navigate to="/login" />

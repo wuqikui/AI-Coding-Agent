@@ -19,6 +19,7 @@ from app.api.admin import router as admin_router
 from app.api.tools import router as tools_router
 from app.api.wizard import router as wizard_router
 from app.agent.api import router as agent_router
+from app.api.media import router as media_router
 from app.models.db import init_db
 
 
@@ -68,6 +69,7 @@ def create_app() -> FastAPI:
     app.include_router(tools_router)
     app.include_router(wizard_router)
     app.include_router(agent_router)
+    app.include_router(media_router)
 
     return app
 

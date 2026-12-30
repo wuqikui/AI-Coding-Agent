@@ -12,6 +12,7 @@ interface FileEntry {
   is_dir: boolean
 }
 
+// 把工程文件条目整理为树节点，保留完整路径以区分不同目录中的同名文件。
 function toTreeNodes(entries: FileEntry[]): DataNode[] {
   const nodes = new Map<string, DataNode>()
   for (const entry of entries) {
@@ -45,6 +46,7 @@ export default function FileTree({ projectId, revision, onSelectFile }: Props) {
   const [error, setError] = useState('')
   const { token: themeToken } = theme.useToken()
 
+  // 写盘和任务结束都会更新版本号，即使工程标识不变也要刷新列表。
   useEffect(() => {
     if (!projectId) return
     const request = new AbortController()

@@ -12,6 +12,7 @@ export default function Login() {
   const login = useAuthStore((s) => s.login)
   const navigate = useNavigate()
 
+  // 登录状态由共享存储维护，页面只负责等待、展示失败原因和成功后的导航。
   const onSubmit = async (values: { username: string; password: string }) => {
     setLoading(true)
     setError('')

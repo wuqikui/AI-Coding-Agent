@@ -35,6 +35,26 @@ class OpenAICompatibleAdapter(BaseAdapter):
             raise AppError("模型服务限流或额度不足，请稍后重试或检查账户额度", status_code=429)
         raise AppError("模型服务暂不可用，请检查服务状态", status_code=502)
 
+    async def transcribe(self, kind: str, data: bytes, model: str) -> str:
+        """复用当前服务地址与密钥，上传匿名文件名，避免把本地路径传给上游。"""
+        try:
+            async with self._client() as client:
+                response = await client.post(
+                    "audio/transcriptions", data={"model": model},
+                    files={"file": ("speech." + kind, data)},
+                )
+                if response.status_code in (400, 404, 415, 422):
+                    raise AppError("请检查音频格式、转写模型和 audio/transcriptions 接口", status_code=400)
+                self._check_response(response)
+                text = response.json()["text"]
+                if isinstance(text, str) and text.strip():
+                    return text.strip()
+        except httpx.RequestError:
+            raise AppError("无法连接语音转写服务", status_code=502) from None
+        except (KeyError, ValueError, TypeError):
+            pass
+        raise AppError("转写服务未返回有效文本", status_code=502)
+
     async def chat(self, messages, model, temperature, max_tokens, stream):
         if stream:
             return self._stream(self._payload(messages, model, temperature, max_tokens, True))
