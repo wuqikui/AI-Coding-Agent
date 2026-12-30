@@ -65,7 +65,7 @@ export default function MainLayout() {
               background: 'linear-gradient(135deg, #1677ff, #1f3a8a)',
             }}
           />
-          <Text strong>内网 Coding Agent</Text>
+          <Text strong>AI Coding Agent</Text>
         </Space>
         <Dropdown
           menu={{

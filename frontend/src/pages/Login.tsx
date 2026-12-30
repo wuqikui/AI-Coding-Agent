@@ -40,9 +40,9 @@ export default function Login() {
         <Space direction="vertical" size="large" style={{ width: '100%' }}>
           <div style={{ textAlign: 'center' }}>
             <Title level={3} style={{ margin: 0 }}>
-              内网 Coding Agent
+              AI Coding Agent
             </Title>
-            <Text type="secondary">离线多用户 AI 编码平台</Text>
+            <Text type="secondary">支持云端与内网模型的多用户编程工作台</Text>
           </div>
 
           {error && <Alert type="error" message={error} showIcon closable onClose={() => setError('')} />}
@@ -72,7 +72,7 @@ export default function Login() {
           </Form>
 
           <Text type="secondary" style={{ fontSize: 12, display: 'block', textAlign: 'center' }}>
-            支持本地账号 / LDAP / AD · 仅内网访问
+            支持本地账号 / LDAP / AD
           </Text>
         </Space>
       </Card>
