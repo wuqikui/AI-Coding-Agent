@@ -51,6 +51,20 @@ class ProjectWorkspace:
         logger.info("创建项目工作区 project_id=%s name=%s user=%s", project_id, name, user_id)
         return project_id
 
+    def owned_projects(self, user_id: str) -> List[Dict[str, str]]:
+        """恢复会话时只枚举本人创建的项目，管理员也不自动列出其他用户的项目。"""
+        projects = []
+        for root in self._root.iterdir():
+            if not re.fullmatch(r"[a-f0-9]{12}", root.name):
+                continue
+            try:
+                path = self.require_project(root.name, user_id, "dev") / ".project.json"
+                meta = json.loads(path.read_text(encoding="utf-8"))
+                projects.append({"id": root.name, "name": str(meta.get("name", ""))[:80]})
+            except (NotFoundError, OSError, ValueError):
+                continue
+        return sorted(projects, key=lambda item: item["name"])
+
     def project_root(self, project_id: str) -> Path:
         """返回项目根目录 Path（不保证存在）。"""
         if not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", project_id):

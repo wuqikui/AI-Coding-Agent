@@ -12,5 +12,6 @@ def pytest_configure(config):
         "SYMBOL_GRAPH_PATH": "symbols.db", "CHROMA_PERSIST_PATH": "chroma",
         "WORKSPACE_ROOT": "workspace", "AUDIT_LOG_PATH": "audit",
         "FIX_MEMORY_PATH": "fix.db",
+        "PROJECT_MEMORY_PATH": "project_memory.db",
     }.items():
         os.environ[key] = str(root / name)

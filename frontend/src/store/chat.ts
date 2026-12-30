@@ -13,7 +13,8 @@ interface ChatState {
   isStreaming: boolean
   projectId: string | null
   projectRevision: number
-  sendMessage: (content: string, generate: boolean, connectionMode: ConnectionMode) => Promise<void>
+  sendMessage: (content: string, generate: boolean, connectionMode: ConnectionMode, memoryEnabled: boolean) => Promise<void>
+  openProject: (id: string) => void
   stop: () => void
   clear: () => void
 }
@@ -25,7 +26,11 @@ export const useChatStore = create<ChatState>((set, get) => ({
   isStreaming: false,
   projectId: null,
   projectRevision: 0,
-  sendMessage: async (content, generate, connectionMode) => {
+  openProject: (id) => {
+    get().stop()
+    set({ projectId: id, projectRevision: 0, messages: [] })
+  },
+  sendMessage: async (content, generate, connectionMode, memoryEnabled) => {
     const { messages, projectId, isStreaming } = get()
     if (isStreaming) return
     // 用请求对象区分先后两轮生成。即使取消后旧连接仍有数据到达，也不能覆盖新回复。
@@ -51,7 +56,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         }
         return
       }
-      for await (const chunk of streamChat(input, { projectId, connectionMode, signal: request.signal })) {
+      for await (const chunk of streamChat(input, { projectId, connectionMode, memoryEnabled, signal: request.signal })) {
         if (abortController !== request) return
         if (chunk.content) assistantContent += (assistantContent ? '\n\n' : '') + chunk.content
         // 后续节点只提供部分元数据，合并时保留先前的文件清单和构建日志。

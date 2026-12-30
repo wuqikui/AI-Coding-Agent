@@ -10,7 +10,47 @@
 
 ---
 
-## 多轮开发中，哪些内容会被记住？
+## 继续上次的项目
+
+1. 在工作台打开 **项目与记忆**，选择本人创建的工程。恢复后可以浏览原文件、继续生成。切换时会清空当前会话和输入草稿，不会恢复逐字聊天记录。
+2. 在 **个人偏好** 写入「优先 Python、使用 pytest、中文注释」等默认值。偏好属于当前账号，可跨项目使用。留空保存即可删除。
+3. 在 **项目记录** 保存已确认的约束。在 **自动摘要** 核对历史线索，删除过时的条目。人工记录优先，同一类别存在人工记录时不再召回该类自动摘要。
+4. 开启 **长期记忆** 后发送新任务。回复下方会显示需求使用的 token 数、预算上限及因预算不足跳过的资料段数。关闭后，本轮不读写项目记忆或偏好，仍会使用当前对话、工程文件和原有构建经验。
+
+| 项目记录 | 适合写入的内容 | 示例 |
+|---|---|---|
+| 技术架构 | 服务边界、依赖方向 | 网关统一处理鉴权 |
+| 数据库设计 | 表结构及约束 | 订单号建立唯一索引 |
+| 编码规范 | 命名、格式和测试约定 | 接口变更补充 pytest 用例 |
+| 已确认的开发需求 | 用户确认的验收条件 | 导出时保留筛选条件 |
+| 已完成的功能 | 验收结果 | 已验证分页导出 |
+| 待处理的问题 | 未解决的缺陷与复现条件 | 空结果时文件缺少表头 |
+| 历史架构决策 | 选型原因和替代方案 | 单机部署阶段采用 SQLite |
+| 修复经验 | 故障原因、处理方法、适用条件 | 为旧数据补齐默认值后再加约束 |
+
+**存储与权限**　[项目记忆库](backend/app/agent/memory_store.py)使用 `PROJECT_MEMORY_PATH`（默认 `./data/project_memory.db`），首次访问自动建表。人工记录每类 1200 字符，个人偏好 1000 字符。账号和项目共同限定可见范围，每组保留最近 80 条去重摘要。清空项目记忆不会清除工程文件、个人偏好、当前会话或已有审计记录。数据库保存明文，请限制访问并避免在任务和偏好中填写密钥。
+
+**数据去向**　演示和内网连接默认开启长期记忆，云端默认关闭。启用后，相关摘要、项目记录和偏好可能进入模型提示和审计记录。关闭长期记忆不会阻止普通任务内容发给当前模型。升级后重启应用，容器部署需重新构建前后端。
+
+### 摘要、召回和 Token 预算
+
+[摘要模块](backend/app/agent/recall.py)在任务汇总时按主题抽取本轮需求和构建事实，不额外调用云端模型。自动归类的需求尚未确认，构建通过也不代表功能已验收。配置本地 `EMBEDDING_MODEL_PATH` 后可结合向量余弦相似度和词项排序。无可用向量模型时使用中文双字、英文标识符和常见同义概念。最多召回 4 条，没有命中时取最近 3 条。
+
+[预算模块](backend/app/agent/budget.py)根据已连接的模型名选择窗口，为回复、系统提示及额外代码留出空间。当前任务放不下时返回 413，历史资料按段取舍。规划、探索、架构、生成在请求模型前会根据实际提示再次限制输出。只读问答不走此管线。
+
+以下是可选的 `.env` 示例。请将示例名称替换为部署的模型名，窗口值以实际服务配置为准。
+
+```dotenv
+MAX_MODEL_LEN=32768
+MODEL_CONTEXT_WINDOWS={"local-coder":8192,"large-coder":65536}
+MODEL_TOKENIZERS={"local-coder":"/models/local-coder/tokenizer.json"}
+```
+
+没有匹配的窗口配置时使用 `MAX_MODEL_LEN`。匹配的本地分词器需安装 `tokenizers` 并能读取对应文件，否则界面标注「约」。预算不等于供应商的账单用量。
+
+[记忆 API](backend/app/api/memory.py) 供已登录的开发者和管理员使用。通过 `GET /api/agent/projects` 列出自己的项目，`GET` 或 `PATCH /api/agent/memory?project_id=项目ID` 查看或更新记录，`DELETE` 清空该项目的记忆。附加 `item_id` 时仅删除指定自动摘要。未选择项目时可以单独管理个人偏好。
+
+### 会话、知识库与构建经验
 
 例如，第一轮要求「用 Python 开发订单系统」，中途上传长文档，最后说「保留接口，改用 SQLite」。工程生成把最新要求放在最前面，随后附上首轮背景和近期需求。历史记录中的长文档只保留首尾，关键字段若在中间，请在当前轮重述。
 
@@ -20,7 +60,7 @@
 | [知识库](backend/app/knowledge/classifier.py) | 显式入库后分为业务、代码、构建运维、数据接口四类。自动分类会先识别 OpenAPI 和 Swagger 契约 | 沿用已有存储，导入聊天附件不会自动写入知识库，也不会重新分类旧数据 |
 | [修复经验](backend/app/agent/fix_memory.py) | 相同错误签名先去重，每批最多查询 500 个签名 | SQLite 跨项目共享统计，保留原有跳过条件 |
 
-**可复现示例**：在[回归测试](backend/tests/test_context_memory.py)的 100 条长历史加一条新需求样例中，生成需求从 517,089 字符降到 20,538 字符。两个错误签名交替出现共 1000 次时，批量读取只执行一次查询。字符数只衡量组装后的需求，不代表网络请求大小、模型 token 数或实际推理用时。
+字符限制只用于会话历史初筛，最终纳入的内容还受模型预算限制。详见[上下文测试](backend/tests/test_context_memory.py)和[跨会话记忆测试](backend/tests/test_project_memory.py)。
 
 ## 用截图、录屏、语音和文档描述需求
 
@@ -44,10 +84,13 @@
 
 ### 1. 工作台提交任务
 
-[前端请求](frontend/src/api/client.ts#L48-L56)向 `POST /api/agent/generate` 发送对话、项目标识和所选连接模式。下面是请求体原文。
+[前端请求](frontend/src/api/client.ts)向 `POST /api/agent/generate` 发送需求、项目标识、所选连接模式和长期记忆开关。
 
 ```ts
-body: JSON.stringify({ messages, stream: true, project_id: opts.projectId, connection_mode: opts.connectionMode }),
+body: JSON.stringify({
+  messages, stream: true, project_id: opts.projectId,
+  connection_mode: opts.connectionMode, memory_enabled: opts.memoryEnabled,
+}),
 ```
 
 [后端入口](backend/app/agent/api.py)支持一次性返回结果和流式返回进度。工作台选择后者，用户可以在任务执行期间查看消息，再通过文件树、编辑器和终端检查产物。
@@ -560,6 +603,7 @@ python -m pytest tests/ -v
 | `test_explorer.py` | agentic 探索器：grep/glob/read 工具、迭代循环、降级安全、管线注册 |
 | `test_tier1.py` | 符号图谱联动、修复经验记忆（known_bad 跳过）、运行时验证（pytest 断言进循环）、增量修复（最小化提示 + 幻觉新文件过滤） |
 | `test_context_memory.py` | 长历史裁剪、消息角色、契约分类与批量查询次数 |
+| `test_project_memory.py` | 项目恢复、用户隔离、摘要召回、预算、云端开关、存储降级和两种生成路径 |
 | `test_media.py` | PDF 和 DOCX 提取、视觉消息校验、模拟语音转写 |
 | `test_style.py` | 风格检测/一致性检查/自动重写（18 个用例，含风格一致性评分阈值） |
 | `test_tools_rbac.py` | 危险命令 block/warn/safe、readonly 调 shell 返回 403、工具冒烟 |
@@ -568,7 +612,7 @@ python -m pytest tests/ -v
 | `test_admin_maintenance.py` | 维护模式查询 |
 | `test_model_config.py` | 模型配置、内网与云端连接、Gateway HTTP / SSE 兼容性 |
 
-> 最近一次本机回归通过 109 项后端测试、前端类型检查与生产构建，以及 Compose 配置检查。用模拟 HTTP 响应验证了云端和内网模型接入同一生成管线。真实供应商账号、GPU 部署、物理断网和生产容器沙箱仍需现场联调。
+> 本机回归通过 134 项后端测试、前端类型检查和生产构建。演示管线验证了跨轮召回及流式、非流式保存。专用分词器、语义向量与云端连接使用模拟数据验证调用逻辑，实际模型效果和容器部署需在目标环境验证。
 
 ---
 

@@ -119,6 +119,12 @@ class Embedder:
         """当前使用的后端名称。"""
         return self._backend_name
 
+    def semantic_vectors(self, texts: List[str]) -> List[List[float]]:
+        """仅返回真实本地模型向量，失败交由调用方改用词项检索。"""
+        if self._model is None:
+            return []
+        return self._model.encode(texts, convert_to_numpy=True).tolist()
+
     def embed(self, texts: List[str]) -> List[List[float]]:
         """生成一组文本的向量。"""
         if self._model is not None:

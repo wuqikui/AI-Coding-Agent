@@ -16,7 +16,7 @@ def _excerpt(text: str) -> str:
     return text[:head] + marker + text[-(TURN_LIMIT - head - len(marker)):]
 
 
-def compose_query(turns: Iterable[str]) -> str:
+def split_turns(turns: Iterable[str]) -> tuple[str, list[str]]:
     """首轮保留项目背景，其余预算从最近一轮往前分配，最终按原顺序展示历史。"""
     unique = []
     for turn in turns:
@@ -24,7 +24,7 @@ def compose_query(turns: Iterable[str]) -> str:
         if text and (not unique or unique[-1] != text):
             unique.append(text)
     if len(unique) < 2:
-        return unique[0] if unique else ""
+        return (unique[0] if unique else ""), []
 
     current = unique.pop()
     first = _excerpt(unique[0])
@@ -36,4 +36,10 @@ def compose_query(turns: Iterable[str]) -> str:
             break
         recent.append(excerpt)
         remaining -= len(excerpt) + 2
-    return current + HISTORY_HEADER + "\n\n".join([first, *reversed(recent)])
+    return current, [first, *reversed(recent)]
+
+
+def compose_query(turns: Iterable[str]) -> str:
+    """保留原有纯文本接口，供不使用分段预算的调用方使用。"""
+    current, history = split_turns(turns)
+    return current + (HISTORY_HEADER + "\n\n".join(history) if history else "")

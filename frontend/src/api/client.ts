@@ -25,6 +25,10 @@ export type ConnectionMode = 'mock' | 'lan' | 'cloud'
 
 // --- SSE 流式聊天 ---
 export interface AgentMeta {
+  context?: {
+    used: number; limit: number; window: number; estimated: boolean
+    included: number; omitted: number; memory: boolean; warning: string
+  }
   files?: string[]
   build_log?: string
   build_status?: string
@@ -43,7 +47,7 @@ interface AgentChunk {
 
 export async function* streamChat(
   messages: { role: string; content: string }[],
-  opts: { projectId: string | null; signal: AbortSignal; connectionMode: ConnectionMode },
+  opts: { projectId: string | null; signal: AbortSignal; connectionMode: ConnectionMode; memoryEnabled: boolean },
 ) {
   const res = await fetch('/api/agent/generate', {
     method: 'POST',
@@ -51,7 +55,10 @@ export async function* streamChat(
       'Content-Type': 'application/json',
       Authorization: `Bearer ${localStorage.getItem('token')}`,
     },
-    body: JSON.stringify({ messages, stream: true, project_id: opts.projectId, connection_mode: opts.connectionMode }),
+    body: JSON.stringify({
+      messages, stream: true, project_id: opts.projectId,
+      connection_mode: opts.connectionMode, memory_enabled: opts.memoryEnabled,
+    }),
     signal: opts.signal,
   })
   if (!res.ok) {

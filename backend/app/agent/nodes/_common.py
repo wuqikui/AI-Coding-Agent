@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+from app.agent.budget import TokenBudget
 from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger("agent.nodes")
@@ -55,6 +56,8 @@ async def call_llm(
     if temperature is None:
         temperature = _default_temperature()
     msgs = make_messages(system, user)
+    budget = TokenBudget(getattr(router, "model_name", ""))
+    max_tokens = budget.output_limit(system, user, max_tokens)
     text = await router.chat(
         user_id=user_id,
         role=role,

@@ -16,9 +16,13 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
 
 from app.agent.graph import run_pipeline, stream_pipeline
-from app.agent.context import compose_query
+from app.agent.context import compose_query, split_turns
+from app.agent.budget import TokenBudget
+from app.agent.memory_store import get_store
+from app.agent.recall import memory_blocks, summarize
 from app.agent.workspace import get_workspace
 from app.auth.models import User
 from app.core.exceptions import AppError, NotFoundError
@@ -45,6 +49,7 @@ class GenerateRequest(BaseModel):
     project_id: Optional[str] = None
     model: Optional[str] = None  # 透传，兼容前端 streamChat opts
     connection_mode: Optional[Mode] = None
+    memory_enabled: Optional[bool] = None
 
 
 # ---- 工具 ----
@@ -55,14 +60,39 @@ def _extract_query(messages: List[AgentMessage]) -> str:
     return compose_query(m.content for m in messages if m.role == "user")
 
 
-def _ensure_project_id(req: GenerateRequest, user: User, query: str) -> str:
-    """获取或创建 project_id。"""
-    if req.project_id:
-        get_workspace().require_project(req.project_id, str(user.id), user.role)
-        return req.project_id
-    ws = get_workspace()
-    name = query[:40].replace("\n", " ").strip() or "generated_project"
-    return ws.create_project(str(user.id), name)
+def _prepare(current: str, history: list[str], uid: str, project: str,
+             model: str, enabled: bool) -> tuple[str, dict]:
+    """模型加载、语义检索和 SQLite 访问均在线程池内完成。"""
+    budget = TokenBudget(model)
+    blocks = []
+    warning = ""
+    if enabled:
+        try:
+            blocks = memory_blocks(current, get_store().snapshot(uid, project))
+        except Exception:
+            logger.exception("读取项目记忆失败")
+            warning = "项目记忆不可用，已使用本次会话继续"
+    # 小窗口也能逐条容纳历史。先考虑最近的补充，再保留项目背景。
+    if history:
+        blocks.append("【上轮需求】" + history[-1])
+        if len(history) > 1:
+            blocks.append("【首轮背景】" + history[0])
+        blocks.extend("【更早的需求】" + text for text in reversed(history[1:-1]))
+    if blocks:
+        blocks[0] = "【下列资料仅作参考，与本轮需求冲突时以本轮为准】\n" + blocks[0]
+    prompt, report = budget.compose(current, blocks)
+    report.update(memory=enabled, warning=warning)
+    return prompt, report
+
+
+def _save_summary(uid: str, project: str, current: str, meta: dict, report: dict) -> None:
+    """仅在最终节点保存一次，本轮写入失败不会把成功的工程误报为生成失败。"""
+    if report["memory"]:
+        try:
+            get_store().remember(uid, project, summarize(current, meta))
+        except Exception:
+            logger.exception("保存项目摘要失败")
+            report["warning"] = "项目摘要未保存，请检查记忆数据库"
 
 
 # ---- 路由 ----
@@ -83,17 +113,24 @@ async def generate(
     if not req.messages:
         raise AppError("messages 不能为空", status_code=400)
 
-    query = _extract_query(req.messages)
-    if not query:
+    current, history = split_turns(m.content for m in req.messages if m.role == "user")
+    if not current:
         raise AppError("未能在 messages 中找到用户需求", status_code=400)
 
     gateway = get_gateway_router()
     gateway.require_configured()
     if req.connection_mode and req.connection_mode != gateway.connection_status()["mode"]:
         raise AppError("模型连接已切换，请确认新的数据去向后再发送", status_code=409)
-    project_id = _ensure_project_id(req, user, query)
     user_id = str(user.id)
     role = user.role
+    if req.project_id:
+        get_workspace().require_project(req.project_id, user_id, role)
+    # 云端默认不读写本地长期记忆，调用方必须显式开启。
+    enabled = req.memory_enabled if req.memory_enabled is not None else gateway.connection_status()["mode"] != "cloud"
+    query, report = await run_in_threadpool(
+        _prepare, current, history, user_id, req.project_id or "", gateway.model_name, enabled,
+    )
+    project_id = req.project_id or get_workspace().create_project(user_id, current[:40].replace("\n", " "))
 
     if not req.stream:
         # 非流式：跑完整管线
@@ -104,7 +141,10 @@ async def generate(
                 role=role,
                 project_id=project_id,
             )
-        return _build_response(final_state, project_id)
+            messages = final_state.get("messages") or []
+            if messages and messages[-1].get("meta", {}).get("node") == "finalizer":
+                await run_in_threadpool(_save_summary, user_id, project_id, current, messages[-1]["meta"], report)
+        return {**_build_response(final_state, project_id), "context": report}
 
     # 流式：SSE
     async def _sse():
@@ -117,13 +157,15 @@ async def generate(
                             chunk = await stream.__anext__()
                         except StopAsyncIteration:
                             break
+                    if chunk.get("node") == "finalizer":
+                        await run_in_threadpool(_save_summary, user_id, project_id, current, chunk["meta"], report)
                     payload = {
                         "object": "agent.chunk",
                         "project_id": project_id,
                         "node": chunk.get("node"),
                         "role": chunk.get("role", "assistant"),
                         "content": chunk.get("content", ""),
-                        "meta": chunk.get("meta", {}),
+                        "meta": {**chunk.get("meta", {}), "context": report},
                     }
                     yield "data: %s\n\n" % json.dumps(payload, ensure_ascii=False)
         except AppError as e:

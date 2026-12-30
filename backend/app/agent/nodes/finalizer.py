@@ -38,6 +38,9 @@ async def finalizer_node(state: AgentState) -> Dict[str, Any]:
         run_result.get("project_type", "unknown"),
     )
 
+    # 仅传递第一条错误及实际应用的修复描述，不把整段构建日志写入历史。
+    errors = run_result.get("errors") or []
+    fixes = [f.get("description", "") for f in run_result.get("fixes", []) if f.get("applied")]
     return {
         "status": final_status,
         "run_result": run_result,
@@ -50,6 +53,8 @@ async def finalizer_node(state: AgentState) -> Dict[str, Any]:
                 "file_count": len(generated),
                 "files": list(generated.keys()),
                 "status": final_status,
+                "issue": str(errors[0].get("message", ""))[:240] if errors else "",
+                "repair": "；".join(fixes[:2])[:240],
             },
         ),
     }

@@ -6,6 +6,7 @@ import {
   Button,
   Space,
   Spin,
+  Switch,
   Tooltip,
   Empty,
   Tag,
@@ -25,6 +26,7 @@ import FileTree from '../components/FileTree'
 import Terminal from '../components/Terminal'
 import TaskBoard from '../components/TaskBoard'
 import { MediaTools, ReadAloud } from '../components/MediaTools'
+import MemoryPanel from '../components/MemoryPanel'
 import api from '../api/client'
 import type { ConnectionMode } from '../api/client'
 
@@ -42,6 +44,10 @@ export default function Chat() {
 
   const [input, setInput] = useState('')
   const [connection, setConnection] = useState<ActiveConnection>()
+  // 切换模型服务时重新判断授权，云端连接默认不携带持久记忆。
+  const [memoryChoice, setMemoryChoice] = useState<{ target: string; enabled: boolean }>()
+  const target = JSON.stringify([user?.id, connection?.mode, connection?.host, connection?.model_name])
+  const memoryEnabled = memoryChoice?.target === target ? memoryChoice.enabled : connection?.mode !== 'cloud'
   const [connectionError, setConnectionError] = useState('')
   const [selectedFile, setSelectedFile] = useState<string | null>(null)
   const [rightPanel, setRightPanel] = useState<RightPanel>('editor')
@@ -79,7 +85,7 @@ export default function Chat() {
     const text = input.trim()
     if (!user || !text || isStreaming || !connection?.configured) return
     setInput('')
-    void sendMessage(text, canShell, connection.mode)
+    void sendMessage(text, canShell, connection.mode, memoryEnabled)
   }
 
   const sidebar = (
@@ -169,6 +175,17 @@ export default function Chat() {
             {connectionError || (connection?.mode === 'cloud'
               ? `任务需求和相关代码上下文会发送至 ${connection.host || '模型供应商'}。` : '')}
             {user?.role === 'admin' && <Link to="/admin?tab=model">配置模型</Link>}
+            {canShell && <>
+              <MemoryPanel onSwitch={() => setInput('')} />
+              <Tooltip title="关闭后本轮不读写项目记忆与个人偏好。当前会话、工程文件和构建经验仍可使用。">
+                <Space size={4}>长期记忆<Switch size="small" disabled={isStreaming || !connection}
+                  checked={memoryEnabled} onChange={enabled => {
+                    if (enabled && connection?.mode === 'cloud' &&
+                      !window.confirm('相关项目记忆及个人偏好将随需求发送至当前云端模型，是否开启？')) return
+                    setMemoryChoice({ target, enabled })
+                  }} /></Space>
+              </Tooltip>
+            </>}
           </Space>
           {/* 消息列表 */}
           <div style={{ flex: 1, overflow: 'auto', padding: 16 }}>
@@ -204,6 +221,11 @@ export default function Chat() {
                     }}
                   >
                     <div style={{ whiteSpace: 'pre-wrap' }}>{m.content}</div>
+                    {m.meta?.context && <div style={{ marginTop: 8, fontSize: 12 }}>
+                      需求预算 {m.meta.context.estimated ? '约 ' : ''}{m.meta.context.used} / {m.meta.context.limit} tokens
+                      {m.meta.context.omitted > 0 && <Tag color="orange">已省略 {m.meta.context.omitted} 段参考资料</Tag>}
+                      {m.meta.context.warning && <div role="alert">{m.meta.context.warning}</div>}
+                    </div>}
                     {m.role === 'assistant' && m.content && !isStreaming && <ReadAloud text={m.content} />}
                     {m.meta?.fix_rounds !== undefined && (
                       <div style={{ marginTop: 8 }}>
@@ -225,7 +247,7 @@ export default function Chat() {
               background: themeToken.colorBgContainer,
             }}
           >
-            {connection && <MediaTools mode={connection.mode} disabled={isStreaming || !user}
+            {connection && <MediaTools key={projectId} mode={connection.mode} disabled={isStreaming || !user}
               append={text => setInput(prev => [prev, text].filter(Boolean).join('\n'))} />}
             <Space.Compact style={{ width: '100%' }}>
               <Input.TextArea

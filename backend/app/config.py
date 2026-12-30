@@ -32,6 +32,10 @@ class Settings(BaseSettings):
     QUANTIZATION: str = "q4"  # awq | gptq | fp8 | q4 | q5 | q8
     TENSOR_PARALLEL_SIZE: int = 1
     MAX_MODEL_LEN: int = 32768
+    # 按连接中的实际模型名选择窗口、可选本机 tokenizer.json，未命中使用默认窗口。
+    MODEL_CONTEXT_WINDOWS: dict[str, int] = {}
+    MODEL_TOKENIZERS: dict[str, str] = {}
+    PROJECT_MEMORY_PATH: str = "./data/project_memory.db"
     GPU_MEMORY_UTILIZATION: float = 0.90
 
     # --- 显存自适应 ---

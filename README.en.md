@@ -4,6 +4,12 @@
 
 ### Context, memory and attachments
 
+Open **项目与记忆** to resume an owned workspace, set account preferences or edit project notes. The eight sections cover architecture, database design, coding conventions, confirmed requirements, delivered features, open issues, past decisions and repair experience. A manual note takes priority over automatic summaries in its category. Restoring a project loads its files and memory, not a chat transcript.
+
+Generation stores up to 80 recent summaries per user and project in `PROJECT_MEMORY_PATH`. Local embeddings rank relevant history when available. Otherwise the application uses terms and synonyms. Persistent memory defaults to off for cloud connections. When enabled, recalled details can enter prompts and audit records.
+
+Set `MODEL_CONTEXT_WINDOWS` and `MODEL_TOKENIZERS` to JSON maps keyed by model name. The fallback uses `MAX_MODEL_LEN` and estimated token counts. Oversized current requests are rejected without silent truncation. See the [configuration and examples](README.md).
+
 Project generation keeps the latest request first. Earlier user requests share a 6,000-character budget, including the initial project brief and recent changes. Long historical turns retain their beginning and end. Restate any critical details omitted from the middle. Read-only chat keeps both sides of the conversation.
 
 Knowledge ingestion recognizes OpenAPI and Swagger contracts before generic YAML configuration. Repair history groups repeated signatures into batches of up to 500 per SQLite query. Neither change requires a database migration.
@@ -47,7 +53,7 @@ Cloud requests can contain prompts and project context. Keep saved model credent
 
 ## Verification
 
-The latest local run passed 109 backend tests, TypeScript checking, the Vite production build, and Compose configuration validation. Connection tests use simulated HTTP responses. Live cloud accounts and GPU or air-gapped deployments still require environment-specific testing.
+The latest local run passed 134 backend tests, TypeScript checking and the Vite production build. The demo pipeline exercised streamed and non-streamed memory writes. Tests simulated model-specific tokenization, embedding results and cloud connections. Validate real model quality and container deployment in the target environment.
 
 ```bash
 # Backend, from the repository root
